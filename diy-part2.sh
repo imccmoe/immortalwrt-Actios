@@ -70,8 +70,25 @@ for sym in CONFIG_PACKAGE_r8152-firmware; do
   fi
 done
 
-# ===== ethtool：USB 网卡关闭 EEE 需要 =====
-# files/etc/init.d/usb-net-tune 与 hotplug.d/net/20-usb-net-eee 会用
+# ===== 关闭 passwall 自动带入的 SmartDNS =====
+# luci-app-passwall 的 Makefile 里有：
+#   config PACKAGE_luci-app-passwall_INCLUDE_SmartDNS
+#       bool "Include SmartDNS"
+#       select PACKAGE_smartdns
+#       default y if aarch64||arm||i386||x86_64
+# 本机是 aarch64，所以只要 extra_packages 里填了 luci-app-passwall，
+# make defconfig 就会按默认值把 smartdns 一起装进固件 —— 用户从未主动加过它。
+# 13 份基准配置里只显式关了 INCLUDE_Haproxy，没有 SmartDNS 这一行，所以漏了。
+# passwall 的 DNS 分流用 chinadns-ng + dns2socks 就能工作，官方新版也已移除
+# SmartDNS 集成，这里显式关掉，少一个常驻 DNS 进程和一份默认配置。
+# 注意：必须在 extra_packages 关掉 passwall 主开关之前写入 not set，
+# 这样 defconfig 时符号可见且保留用户选择。
+PW_SMARTDNS=CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SmartDNS
+sed -i "s/^${PW_SMARTDNS}=y$/# ${PW_SMARTDNS} is not set/" .config
+grep -q "^# ${PW_SMARTDNS} is not set$" .config || echo "# ${PW_SMARTDNS} is not set" >> .config
+echo ">>> passwall SmartDNS 集成: $(grep "^# ${PW_SMARTDNS} is not set$" .config >/dev/null && echo 已关闭 || echo 未写入) <<<"
+
+# ===== ethtool：USB 网卡关闭 EEE 需要 =====# files/etc/init.d/usb-net-tune 与 hotplug.d/net/20-usb-net-eee 会用
 # ethtool --set-eee 关掉 RTL8153 的节能以太网，解决周期性 link down。
 # 包很小（~60KB），且没有依赖，直接内置。
 for sym in CONFIG_PACKAGE_ethtool; do
