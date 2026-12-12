@@ -1,26 +1,26 @@
 #!/bin/sh /etc/rc.common
 #
-# 断网现场记录器
+# 断网现场记录器（默认不启用，需要时手动开：
+#   /etc/init.d/net-watch start ；关：/etc/init.d/net-watch stop）
 #
-# 间歇断网最难办的是"等你去查的时候已经好了"。这里每 10 秒采样一次 WAN 网卡，
-# 只在状态变化时写一条，正常时几乎不产生日志，断网瞬间能留下：
-#   - up：本次开机后的运行秒数，用来区分"设备重启过"还是"没重启"
-#   - lan：LAN 管理地址，多台设备同网段/同 IP 时会在这里暴露
+# 每 10 秒采样一次 WAN 网卡，**只在链路/地址/路由真正变化时**写一条：
 #   - carrier：0 表示链路掉了（USB 网卡掉线/供电/线材）
-#   - operstate / speed：down、unknown 同样指向链路层
+#   - operstate：down / unknown 同样指向链路层
 #   - addr：WAN 的 IPv4 地址是否还在（丢地址 = DHCP 租约丢失/接口重建）
 #   - route：默认路由是否还在（在 = 协议层没问题，问题在 DNS/上游）
-#   - dmesg tail：USB 复位、rtl8152 超时、panic 等内核消息
+#   - up / lan：仅作为附加上下文，**不参与变化判定**
+#     （uptime 每秒都在变，若放进指纹会导致每 10 秒写一条）
+#   - dmesg tail：USB 复位、rtl8152 超时等内核消息
 #
-# 日志写在 /root（overlay，重启后仍在），只在状态变化/开机时写，量极小；
-# 超过 128KB 自动轮转一份。
-# 查看：cat /root/net-watch.log
+# 日志写在 /tmp（内存，不磨损 flash），重启即清空；超过 128KB 轮转一份。
+# 查看：cat /tmp/net-watch.log
 #
 # 网卡名取 network.wan.device，取不到就用 eth0。
 
 START=99
 
-LOG=/root/net-watch.log
+LOG=/tmp/net-watch.log
+PIDFILE=/var/run/net-watch.pid
 MAX_BYTES=131072
 
 dev_name() {
@@ -34,30 +34,36 @@ uptime_s() {
 	cut -d. -f1 /proc/uptime 2>/dev/null
 }
 
-sample() {
-	local dev="$1" carrier oper speed addr route lan
+# 参与变化判定的指纹：只放会真正改变连通性的量
+fingerprint() {
+	local dev="$1" carrier oper addr route
 	carrier=$(cat "/sys/class/net/$dev/carrier" 2>/dev/null)
 	oper=$(cat "/sys/class/net/$dev/operstate" 2>/dev/null)
-	speed=$(cat "/sys/class/net/$dev/speed" 2>/dev/null)
 	addr=$(ip -4 addr show dev "$dev" 2>/dev/null | awk '/inet /{print $2}' | tr '\n' ' ')
 	route=$(ip -4 route show default 2>/dev/null | head -n1)
+	echo "carrier=${carrier:-none} oper=${oper:-none} addr=[${addr% }] route=[$route]"
+}
+
+context() {
+	local lan
 	lan=$(uci -q get network.lan.ipaddr 2>/dev/null)
-	echo "up=$(uptime_s)s lan=${lan:-none} carrier=${carrier:-none} oper=${oper:-none} speed=${speed:-none} addr=[${addr% }] route=[$route]"
+	echo "up=$(uptime_s)s lan=${lan:-none}"
 }
 
 start() {
+	stop
 	(
 		dev="$(dev_name)"
 		echo "=== BOOT $(date '+%F %T') ${dev} uptime=$(uptime_s)s kernel=$(uname -r) ===" >> "$LOG"
-		logger -t net-watch "boot ${dev} uptime=$(uptime_s)s"
 
 		last=""
 		while :; do
-			cur="$(sample "$dev")"
+			cur="$(fingerprint "$dev")"
 			if [ "$cur" != "$last" ]; then
 				{
 					echo "=== $(date '+%F %T') [$dev] ==="
 					echo "$cur"
+					echo "$(context)"
 					dmesg | tail -n 12
 					echo
 				} >> "$LOG"
@@ -70,6 +76,13 @@ start() {
 			sleep 10
 		done
 	) &
+	echo $! > "$PIDFILE"
+}
+
+stop() {
+	[ -f "$PIDFILE" ] || return 0
+	kill "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null
+	rm -f "$PIDFILE"
 }
 
 boot() {

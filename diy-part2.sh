@@ -175,7 +175,11 @@ cat > files/etc/uci-defaults/99-enable-custom-services <<'EOF'
 /etc/init.d/led-boot enable 2>/dev/null
 /etc/init.d/drop-wireless enable 2>/dev/null
 /etc/init.d/usb-net-tune enable 2>/dev/null
-/etc/init.d/net-watch enable 2>/dev/null
+# net-watch 默认不启用（会占用一点 CPU 并持续采样）。
+# 需要抓间歇断网现场时手动执行：
+#   /etc/init.d/net-watch start   -> 日志 /tmp/net-watch.log
+#   /etc/init.d/net-watch stop
+# /etc/init.d/net-watch enable 2>/dev/null
 
 exit 0
 EOF
