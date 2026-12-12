@@ -161,8 +161,6 @@ chmod +x files/etc/uci-defaults/99-drop-wireless 2>/dev/null || true
 chmod +x files/etc/init.d/usb-net-tune 2>/dev/null || true
 chmod +x files/etc/hotplug.d/net/20-usb-net-eee 2>/dev/null || true
 chmod +x files/etc/hotplug.d/usb/10-usb-power 2>/dev/null || true
-# 断网现场记录
-chmod +x files/etc/init.d/net-watch 2>/dev/null || true
 # rc.local 可执行权限（OpenWrt done 服务用 -x 检查后执行）
 chmod +x files/etc/rc.local 2>/dev/null || true
 
@@ -175,11 +173,6 @@ cat > files/etc/uci-defaults/99-enable-custom-services <<'EOF'
 /etc/init.d/led-boot enable 2>/dev/null
 /etc/init.d/drop-wireless enable 2>/dev/null
 /etc/init.d/usb-net-tune enable 2>/dev/null
-# net-watch 默认不启用（会占用一点 CPU 并持续采样）。
-# 需要抓间歇断网现场时手动执行：
-#   /etc/init.d/net-watch start   -> 日志 /tmp/net-watch.log
-#   /etc/init.d/net-watch stop
-# /etc/init.d/net-watch enable 2>/dev/null
 
 exit 0
 EOF
