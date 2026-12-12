@@ -1,0 +1,13 @@
+#!/bin/sh
+#
+# USB 设备插入时禁止自动挂起。
+# rc.local 只在开机时扫一次，之后热插拔/重新枚举出来的设备节点
+# power/control 会回到默认的 auto，USB 网卡被挂起就表现为断网。
+
+[ "$ACTION" = "add" ] || exit 0
+
+for p in /sys/bus/usb/devices/*/power/control; do
+	[ -w "$p" ] && echo on > "$p" 2>/dev/null
+done
+
+exit 0

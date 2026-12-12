@@ -70,6 +70,17 @@ for sym in CONFIG_PACKAGE_r8152-firmware; do
   fi
 done
 
+# ===== ethtool：USB 网卡关闭 EEE 需要 =====
+# files/etc/init.d/usb-net-tune 与 hotplug.d/net/20-usb-net-eee 会用
+# ethtool --set-eee 关掉 RTL8153 的节能以太网，解决周期性 link down。
+# 包很小（~60KB），且没有依赖，直接内置。
+for sym in CONFIG_PACKAGE_ethtool; do
+  sed -i "s/^# ${sym} is not set$/${sym}=y/" .config
+  if ! grep -q "^${sym}=y" .config; then
+    echo "${sym}=y" >> .config
+  fi
+done
+
 # ===== 修复 glib2 子包对 libffi 的构建顺序（新 package-pack 框架 .provides 竞态）=====
 # 现象：Package glib2-gobject is missing dependencies for the following libraries: libffi.so.8
 # 原因：glib2-gobject 依赖 +libffi，但它的 .provides 可能先于 libffi 的 .provides 生成，
@@ -128,6 +139,10 @@ chmod +x files/etc/init.d/led-boot 2>/dev/null || true
 chmod +x files/etc/init.d/drop-wireless 2>/dev/null || true
 # 首次启动清理 wireless 的 uci-defaults 权限
 chmod +x files/etc/uci-defaults/99-drop-wireless 2>/dev/null || true
+# USB 网卡稳定性调优（关闭 EEE / 禁止自动挂起）
+chmod +x files/etc/init.d/usb-net-tune 2>/dev/null || true
+chmod +x files/etc/hotplug.d/net/20-usb-net-eee 2>/dev/null || true
+chmod +x files/etc/hotplug.d/usb/10-usb-power 2>/dev/null || true
 # rc.local 可执行权限（OpenWrt done 服务用 -x 检查后执行）
 chmod +x files/etc/rc.local 2>/dev/null || true
 
@@ -139,6 +154,7 @@ cat > files/etc/uci-defaults/99-enable-custom-services <<'EOF'
 /etc/init.d/usb-host-auto enable 2>/dev/null
 /etc/init.d/led-boot enable 2>/dev/null
 /etc/init.d/drop-wireless enable 2>/dev/null
+/etc/init.d/usb-net-tune enable 2>/dev/null
 
 exit 0
 EOF

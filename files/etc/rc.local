@@ -11,6 +11,13 @@ done
 modprobe tcp_bbr 2>/dev/null
 [ -f /etc/sysctl.d/99-network-tuning.conf ] && sysctl -p /etc/sysctl.d/99-network-tuning.conf 2>/dev/null
 
+# conntrack 上限兜底：开机早期 nf_conntrack 可能还没加载，
+# sysctl.d 里那两行会在 /etc/init.d/sysctl 阶段失败，这里在 fw4 起来后再设一次
+if [ -e /proc/sys/net/netfilter/nf_conntrack_max ]; then
+	echo 32768 > /proc/sys/net/netfilter/nf_conntrack_max 2>/dev/null
+	echo 3600 > /proc/sys/net/netfilter/nf_conntrack_tcp_timeout_established 2>/dev/null
+fi
+
 # USB 中断绑定到 CPU2（降低单核负载/延迟，参考稳定版固件做法）
 for irq in $(awk -F: '/dwc3|xhci|ehci|usb/{gsub(/[^0-9]/,"",$1); print $1}' /proc/interrupts 2>/dev/null); do
 	[ -w "/proc/irq/$irq/smp_affinity" ] && echo 4 > "/proc/irq/$irq/smp_affinity" 2>/dev/null

@@ -1,0 +1,54 @@
+#!/bin/sh /etc/rc.common
+#
+# USB 网卡稳定性加固（host 模式：USB 口接网卡做 WAN）
+#
+# 背景：
+#   RTL8152/RTL8153 这类 USB 千兆网卡的 EEE（Energy Efficient Ethernet，节能以太网）
+#   在部分线材、交换机、上级路由端口下会周期性协商失败，表现为
+#   "用一段时间断一下、几秒到几十秒又自己恢复"，dmesg 里能看到
+#   rtl8152: Tx timeout 或 link up / link down 反复。
+#   关闭 EEE 是社区验证有效且副作用很小的做法（只影响空闲时省电）。
+#
+# 另外：USB 网卡重新枚举后 power/control 可能回到 auto，这里一并复位成 on，
+#   与内核命令行 usbcore.autosuspend=-1 形成双保险。
+#
+# 不阻塞开机：START=99 时 usb-host-auto（START=98）刚切到 host，网卡还没枚举完，
+#   所以放到后台延迟执行，失败也不影响启动。
+# 主路径是 /etc/hotplug.d/net/20-usb-net-eee（网卡一出现就调），这里只是兜底。
+
+START=99
+
+tune_dev() {
+	local dev="$1"
+
+	[ -n "$dev" ] || return 0
+	[ "$dev" = "lo" ] && return 0
+	[ -e "/sys/class/net/$dev/device" ] || return 0
+
+	if ethtool --set-eee "$dev" eee off >/dev/null 2>&1; then
+		logger -t usb-net "$dev: EEE 已关闭"
+	else
+		logger -t usb-net "$dev: EEE 关闭失败（驱动不支持则忽略）"
+	fi
+}
+
+tune_all() {
+	local d
+
+	for d in /sys/class/net/*; do
+		tune_dev "${d##*/}"
+	done
+
+	# USB 设备统一禁止自动挂起（热插拔后新节点可能又变回 auto）
+	for d in /sys/bus/usb/devices/*/power/control; do
+		[ -w "$d" ] && echo on > "$d" 2>/dev/null
+	done
+}
+
+start() {
+	( sleep 20; tune_all ) &
+}
+
+boot() {
+	start
+}

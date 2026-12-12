@@ -1,0 +1,22 @@
+#!/bin/sh
+#
+# 网卡一出现就关闭 EEE，覆盖 USB 网卡重新枚举 / 热插拔的情况。
+# 只对带 device 节点的物理网卡生效，虚拟接口（br-lan、eth0.2 等）直接跳过；
+# 驱动不支持 EEE 时 ethtool 会失败，静默忽略。
+
+case "$ACTION" in
+	add|up|ifup) ;;
+	*) exit 0 ;;
+esac
+
+dev="${DEVICE:-$INTERFACE}"
+[ -n "$dev" ] || exit 0
+[ -e "/sys/class/net/$dev/device" ] || exit 0
+
+command -v ethtool >/dev/null 2>&1 || exit 0
+
+if ethtool --set-eee "$dev" eee off >/dev/null 2>&1; then
+	logger -t usb-net "hotplug $dev: EEE 已关闭"
+fi
+
+exit 0

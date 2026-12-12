@@ -125,8 +125,15 @@ echo ">>> CPU OPP 档位: $(grep -c 'opp-hz' target/linux/msm89xx/dts/msm8916.dt
 # 发热控制靠 luci-app-cpufreq 限频（用户态），过热自动降频由 tsens+cooling-maps 内建生效
 
 # ===== 降低过热保护阈值（msm8916 长期高温会断电，提前降频保护）=====
-# 原阈值：75°C 开始降频 / 110°C 强制关机 → 改为 60°C 降频 / 95°C 关机
-sed -i 's/temperature = <75000>;/temperature = <60000>;/g' target/linux/msm89xx/dts/msm8916.dtsi
-sed -i 's/temperature = <110000>;/temperature = <95000>;/g' target/linux/msm89xx/dts/msm8916.dtsi
+# 原阈值：75°C 开始降频 / 110°C 强制关机 → 改为 72°C 降频 / 105°C 关机
+# 注意不要设得太低：60°C 在这个 SoC 上属于正常工作温度，一旦触发 passive trip，
+# cooling-maps 会把四个核一起压到最低频（200MHz），转发 + 分流插件直接跑不动，
+# 表现为"用一会儿断一下、温度降下来又恢复"，每隔几分钟循环一次。
+# 72°C 给正常负载留出余量，105°C 关机仍比原厂 110°C 保守。
+# （75°C / 110°C 在 DTS 里也用于 GPU、camera 等 zone，统一替换可接受：
+#   这些 zone 在本固件里没有实际负载，GPU 的 95000 关机阈值不会被这条规则命中。）
+sed -i 's/temperature = <75000>;/temperature = <72000>;/g' target/linux/msm89xx/dts/msm8916.dtsi
+sed -i 's/temperature = <110000>;/temperature = <105000>;/g' target/linux/msm89xx/dts/msm8916.dtsi
+echo ">>> CPU 降频/关机阈值: $(grep -c 'temperature = <72000>' target/linux/msm89xx/dts/msm8916.dtsi) 个 72°C / $(grep -c 'temperature = <105000>' target/linux/msm89xx/dts/msm8916.dtsi) 个 105°C <<<"
 
 
