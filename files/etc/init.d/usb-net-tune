@@ -43,6 +43,13 @@ tune_all() {
 	for d in /sys/bus/usb/devices/*/power/control; do
 		[ -w "$d" ] && echo on > "$d" 2>/dev/null
 	done
+
+	# msm8916 只有一个 USB 控制器（ci_hdrc，OTG），host 模式也走它。
+	# 这个控制器支持 runtime PM，空闲时挂起会连带 USB 网卡掉线；
+	# 早期内核上不明显，6.18 对 runtime PM 更积极，所以显式钉住为 on。
+	for d in /sys/bus/platform/drivers/ci_hdrc/*/power/control; do
+		[ -w "$d" ] && echo on > "$d" 2>/dev/null
+	done
 }
 
 start() {
