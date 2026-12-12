@@ -1,0 +1,66 @@
+#!/bin/sh /etc/rc.common
+#
+# 断网现场记录器
+#
+# 间歇断网最难办的是"等你去查的时候已经好了"。这里每 10 秒采样一次 WAN 网卡，
+# 只在状态发生变化时写一条记录，所以正常时几乎不产生日志，断网瞬间能留下：
+#   - carrier：0 表示链路掉了（USB 网卡掉线/供电/线材）
+#   - operstate / speed：down、unknown 同样指向链路层
+#   - addr：IPv4 地址是否还在（掉了说明 DHCP 租约丢失或接口被重建）
+#   - route：默认路由是否还在（在 = 协议层没问题，问题在 DNS/上游）
+#   - dmesg tail：USB 复位、rtl8152 超时等内核消息
+#
+# 查看：cat /tmp/net-watch.log
+# 日志放 /tmp（内存），重启即清空，不写 flash。
+#
+# 网卡名取 network.wan.device，取不到就用 eth0。
+
+START=99
+
+LOG=/tmp/net-watch.log
+MAX_BYTES=65536
+
+dev_name() {
+	local d
+	d="$(uci -q get network.wan.device 2>/dev/null)"
+	[ -n "$d" ] || d="eth0"
+	echo "$d"
+}
+
+sample() {
+	local dev="$1" carrier oper speed addr route
+	carrier=$(cat "/sys/class/net/$dev/carrier" 2>/dev/null)
+	oper=$(cat "/sys/class/net/$dev/operstate" 2>/dev/null)
+	speed=$(cat "/sys/class/net/$dev/speed" 2>/dev/null)
+	addr=$(ip -4 addr show dev "$dev" 2>/dev/null | awk '/inet /{print $2}' | tr '\n' ' ')
+	route=$(ip -4 route show default 2>/dev/null | head -n1)
+	echo "carrier=${carrier:-none} oper=${oper:-none} speed=${speed:-none} addr=[${addr% }] route=[$route]"
+}
+
+start() {
+	(
+		dev="$(dev_name)"
+		last=""
+		while :; do
+			cur="$(sample "$dev")"
+			if [ "$cur" != "$last" ]; then
+				{
+					echo "=== $(date '+%F %T') [$dev] ==="
+					echo "$cur"
+					dmesg | tail -n 12
+					echo
+				} >> "$LOG"
+				logger -t net-watch "$dev: $cur"
+				last="$cur"
+			fi
+			if [ -f "$LOG" ] && [ "$(wc -c < "$LOG" 2>/dev/null || echo 0)" -gt "$MAX_BYTES" ]; then
+				mv -f "$LOG" "$LOG.1"
+			fi
+			sleep 10
+		done
+	) &
+}
+
+boot() {
+	start
+}
