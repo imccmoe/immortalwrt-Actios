@@ -88,7 +88,8 @@ sed -i "s/^${PW_SMARTDNS}=y$/# ${PW_SMARTDNS} is not set/" .config
 grep -q "^# ${PW_SMARTDNS} is not set$" .config || echo "# ${PW_SMARTDNS} is not set" >> .config
 echo ">>> passwall SmartDNS 集成: $(grep "^# ${PW_SMARTDNS} is not set$" .config >/dev/null && echo 已关闭 || echo 未写入) <<<"
 
-# ===== ethtool：USB 网卡关闭 EEE 需要 =====# files/etc/init.d/usb-net-tune 与 hotplug.d/net/20-usb-net-eee 会用
+# ===== ethtool：USB 网卡关闭 EEE 需要 =====
+# files/etc/init.d/usb-net-tune 与 hotplug.d/net/20-usb-net-eee 会用
 # ethtool --set-eee 关掉 RTL8153 的节能以太网，解决周期性 link down。
 # 包很小（~60KB），且没有依赖，直接内置。
 for sym in CONFIG_PACKAGE_ethtool; do
