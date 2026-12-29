@@ -28,8 +28,8 @@ jobs:
       - name: 安装编译依赖
         run: |
           sudo apt-get update -q
-          # Linux 本地编译用的 libusb
-          sudo apt-get install -y libusb-1.0-0-dev pkg-config
+          # libusb、7z 解压工具和交叉编译工具链
+          sudo apt-get install -y libusb-1.0-0-dev pkg-config p7zip-full
           # Windows 交叉编译工具链
           sudo apt-get install -y gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
           # rsrc 生成 Windows UAC manifest syso
@@ -45,6 +45,9 @@ jobs:
           find libusb_win -name "*.a"
           echo "=== libusb.h ==="
           find libusb_win -name "libusb.h"
+          test -n "$(find libusb_win -name 'libusb.h' -print -quit)"
+          test -n "$(find libusb_win -path '*MinGW64*' -name 'libusb-1.0.a' -print -quit)"
+          test -n "$(find libusb_win -path '*MinGW32*' -name 'libusb-1.0.a' -print -quit)"
 
       - name: 下载 usbdk 安装包（内嵌进 exe）
         run: |
@@ -89,7 +92,7 @@ jobs:
         run: |
           LIBUSB_DIR="${{ github.workspace }}/libusb_win"
           INC="${LIBUSB_DIR}/include/libusb-1.0"
-          LIB_DIR="${LIBUSB_DIR}/MinGW64/static"
+          LIB_DIR=$(dirname "$(find "$LIBUSB_DIR" -path '*MinGW64*' -name 'libusb-1.0.a' -print -quit)")
           echo "头文件: $INC"
           echo "库目录: $LIB_DIR"
           ls "$LIB_DIR"
@@ -112,7 +115,7 @@ jobs:
         run: |
           LIBUSB_DIR="${{ github.workspace }}/libusb_win"
           INC="${LIBUSB_DIR}/include/libusb-1.0"
-          LIB_DIR="${LIBUSB_DIR}/MinGW32/static"
+          LIB_DIR=$(dirname "$(find "$LIBUSB_DIR" -path '*MinGW32*' -name 'libusb-1.0.a' -print -quit)")
           echo "头文件: $INC"
           echo "库目录: $LIB_DIR"
           ls "$LIB_DIR"

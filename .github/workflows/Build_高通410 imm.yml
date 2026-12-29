@@ -177,7 +177,10 @@ jobs:
 
     - name: Load custom configuration
       run: |
-        [ -e files ] && mv files openwrt/files
+        if [ -e files ]; then
+          mkdir -p openwrt/files
+          cp -a files/. openwrt/files/
+        fi
         [ -e $CONFIG_FILE ] && mv $CONFIG_FILE openwrt/.config
         chmod +x $DIY_P2_SH
         cd openwrt
@@ -185,6 +188,8 @@ jobs:
 
     - name: Install extra packages
       if: ${{ inputs.extra_packages != '' }}
+      env:
+        EXTRA_PACKAGES_INPUT: ${{ inputs.extra_packages }}
       run: |
         cd openwrt
         echo "=========================================="
@@ -193,18 +198,26 @@ jobs:
         echo "=========================================="
 
         # 提取系统设置参数（__ip__ 和 __hostname__ 前缀）
-        RAW='${{ inputs.extra_packages }}'
+        RAW="$EXTRA_PACKAGES_INPUT"
         CUSTOM_IP=$(echo "$RAW" | grep -oP '(?<=__ip__)[^,\s]+' || true)
         CUSTOM_HOSTNAME=$(echo "$RAW" | grep -oP '(?<=__hostname__)[^,\s]+' || true)
 
         # 应用自定义 IP
         if [ -n "$CUSTOM_IP" ]; then
+          echo "$CUSTOM_IP" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' || {
+            echo "::error::无效的管理 IP: $CUSTOM_IP"
+            exit 1
+          }
           echo "🌐 设置管理 IP: $CUSTOM_IP"
           sed -i "s/192\.168\.1\.1/$CUSTOM_IP/g" package/base-files/files/bin/config_generate
         fi
 
         # 应用自定义主机名
         if [ -n "$CUSTOM_HOSTNAME" ]; then
+          echo "$CUSTOM_HOSTNAME" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$' || {
+            echo "::error::无效的主机名: $CUSTOM_HOSTNAME"
+            exit 1
+          }
           echo "🏷️ 设置主机名: $CUSTOM_HOSTNAME"
           sed -i "s/set system\.@system\[0\]\.hostname='ImmortalWrt'/set system.@system[0].hostname='$CUSTOM_HOSTNAME'/" package/base-files/files/bin/config_generate || true
           sed -i "s/option hostname 'ImmortalWrt'/option hostname '$CUSTOM_HOSTNAME'/" package/base-files/files/etc/config/system 2>/dev/null || true
@@ -310,11 +323,9 @@ jobs:
         exit 0
 
     - name: 查看 openwrt 目录
-      run: ls -la openwrt/
-      
-           ls -l .config
-      
-           ls -la openwrt/.config
+      run: |
+        ls -la openwrt/
+        ls -la openwrt/.config
 
  
     - name: 自动上传最新源码生成.config编译配置
